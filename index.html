@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cold email cost calculator</title>
+<meta name="claude:search" content="A simple cost calculator for sending cold emails with self-hosted n8n. Pick how many emails a day you want and it shows, in four plain steps, how many mailboxes and domains you need, which vendor sells each, what you pay every month and what you pay once, in US dollars or Indian rupees. Every mailbox is drawn as a coloured dot. A button searches the web for today's vendor prices.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Sora:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: four numbered steps in one column. The bold part is the wall of mailbox dots; everything else stays quiet. */
+:root {
+  --bg: #eff0f7;
+  --panel: #ffffff;
+  --ink: #1b1a3a;
+  --muted: #5f5e7c;
+  --line: #d9daea;
+  --accent: #e8472a;
+  --accent-ink: #ffffff;
+  --soft: #f5f5fb;
+  --zap: #3b5bfd;
+  --inb: #0f9a72;
+  --ms: #a43fd6;
+  --chk: #c98a00;
+  --font-display: "Sora", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Figtree", "Segoe UI", system-ui, sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #121124;
+    --panel: #1c1b36;
+    --ink: #eeeefc;
+    --muted: #a5a4c4;
+    --line: #34335a;
+    --accent: #ff7a5c;
+    --accent-ink: #1b1a3a;
+    --soft: #24234a;
+    --zap: #7d93ff;
+    --inb: #3fd0a4;
+    --ms: #cf86f2;
+    --chk: #f0b93a;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #121124;
+  --panel: #1c1b36;
+  --ink: #eeeefc;
+  --muted: #a5a4c4;
+  --line: #34335a;
+  --accent: #ff7a5c;
+  --accent-ink: #1b1a3a;
+  --soft: #24234a;
+  --zap: #7d93ff;
+  --inb: #3fd0a4;
+  --ms: #cf86f2;
+  --chk: #f0b93a;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 17px;
+  line-height: 1.5;
+}
+main {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 28px 16px 60px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+h1 {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 34px;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  margin: 0 0 8px;
+  text-wrap: balance;
+}
+h2 {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 21px;
+  line-height: 1.2;
+  margin: 0;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+h2 .num {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--panel);
+  font-size: 16px;
+  display: grid;
+  place-items: center;
+}
+h3 { font-family: var(--font-display); font-weight: 700; font-size: 16px; margin: 0; }
+p { margin: 0; }
+.lede { color: var(--muted); max-width: 60ch; }
+.card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.explain { color: var(--muted); font-size: 16px; max-width: 62ch; }
+.explain b { color: var(--ink); font-weight: 600; }
+
+/* top update bar */
+.update { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 12px 16px; padding: 14px 18px; }
+.update .txt { flex: 1 1 240px; min-width: 0; font-size: 15px; }
+.update .txt small { display: block; color: var(--muted); font-size: 13.5px; }
+#refresh {
+  font: inherit;
+  font-weight: 700;
+  color: var(--accent-ink);
+  background: var(--accent);
+  border: none;
+  border-radius: 10px;
+  padding: 11px 18px;
+  cursor: pointer;
+}
+.keyrow { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; font-size: 15px; padding-top: 12px; border-top: 1px dashed var(--line); }
+.keyrow[hidden] { display: none; }
+.keyrow label { font-weight: 600; }
+.keyrow small { flex: 1 1 100%; color: var(--muted); font-size: 13.5px; }
+#apiKey { font: inherit; color: var(--ink); background: var(--soft); border: 1.5px solid var(--line); border-radius: 8px; padding: 7px 10px; flex: 1 1 260px; min-width: 0; }
+#refresh[disabled] { opacity: 0.6; cursor: progress; }
+
+/* step 1 */
+.ask { display: flex; flex-wrap: wrap; gap: 14px 20px; align-items: center; }
+#emails {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 44px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  background: var(--soft);
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  padding: 12px 14px;
+  width: 200px;
+}
+.ask .unit { font-size: 18px; color: var(--muted); font-weight: 500; }
+input[type="range"] { width: 100%; accent-color: var(--accent); height: 28px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chips button {
+  font: inherit;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  background: var(--soft);
+  border: 1.5px solid var(--line);
+  border-radius: 999px;
+  padding: 7px 16px;
+  cursor: pointer;
+}
+.chips button:hover { border-color: var(--ink); }
+.chips button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--panel); }
+.money-row { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; padding-top: 14px; border-top: 1px dashed var(--line); font-size: 15px; }
+.seg { display: inline-flex; border: 1.5px solid var(--line); border-radius: 10px; overflow: hidden; }
+.seg label { padding: 7px 14px; cursor: pointer; font-weight: 600; color: var(--muted); }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg input:checked + label { background: var(--ink); color: var(--panel); }
+.seg input:focus-visible + label { outline: 2px solid var(--accent); outline-offset: -2px; }
+.rate { display: flex; gap: 8px; align-items: center; color: var(--muted); }
+#rate {
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  background: var(--soft);
+  border: 1.5px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 8px;
+  width: 92px;
+}
+input:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* step 2 */
+.need { font-family: var(--font-display); font-weight: 700; font-size: 24px; line-height: 1.3; text-wrap: balance; }
+.need em { font-style: normal; color: var(--accent); font-variant-numeric: tabular-nums; }
+.wall { display: flex; flex-wrap: wrap; gap: 7px; padding: 14px; background: var(--soft); border-radius: 12px; }
+.dom { display: flex; gap: 4px; padding: 5px 6px; border: 1.5px solid var(--line); border-radius: 9px; background: var(--panel); }
+.dot { width: 13px; height: 13px; border-radius: 50%; }
+.dot.zap { background: var(--zap); }
+.dot.inb { background: var(--inb); }
+.dot.ms { background: var(--ms); }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 15px; }
+.legend span { display: inline-flex; gap: 7px; align-items: center; }
+.key { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+.legend .box { width: 26px; height: 16px; border: 1.5px solid var(--line); border-radius: 5px; flex: none; }
+
+/* step 3 */
+.pay { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+.paybox { border: 1.5px solid var(--line); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.paybox.month { border-color: var(--ink); }
+.paybox .when { font-size: 14px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.paybox .big { font-family: var(--font-display); font-weight: 800; font-size: 40px; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.paybox .other { color: var(--muted); font-size: 15px; font-variant-numeric: tabular-nums; }
+.bar { display: flex; height: 14px; border-radius: 7px; overflow: hidden; background: var(--soft); }
+.bar i { display: block; height: 100%; transition: width 0.25s ease; }
+.items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.items li { display: grid; grid-template-columns: 12px 1fr auto; gap: 4px 10px; padding: 10px 0; border-top: 1px solid var(--line); align-items: start; }
+.items .key { margin-top: 7px; }
+.items .t { font-weight: 600; }
+.items .w { grid-column: 2 / 4; color: var(--muted); font-size: 14.5px; }
+.items .a { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.sum div { background: var(--soft); border-radius: 12px; padding: 12px 14px; }
+.sum .k { font-size: 14px; color: var(--muted); }
+.sum .v { font-family: var(--font-display); font-weight: 700; font-size: 22px; font-variant-numeric: tabular-nums; }
+.sum .s { font-size: 13.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* step 4 */
+.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0; }
+.steps li { display: grid; grid-template-columns: 92px 1fr; gap: 14px; padding: 10px 0; border-top: 1px solid var(--line); }
+.steps li:first-child { border-top: none; }
+.steps .d { font-family: var(--font-display); font-weight: 700; font-variant-numeric: tabular-nums; }
+.steps .last .d, .steps .last b { color: var(--accent); }
+
+/* notes + prices */
+.notes { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 16px; }
+.table-wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; min-width: 520px; font-size: 15px; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 13px; color: var(--muted); font-weight: 600; }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pill { display: inline-block; font-size: 12.5px; font-weight: 600; border-radius: 999px; padding: 2px 9px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.pill.new { color: var(--inb); border-color: var(--inb); }
+.pill.miss { color: var(--chk); border-color: var(--chk); }
+#sources { font-size: 14px; }
+#sources .offer { font-size: 15px; font-weight: 600; color: var(--inb); margin-bottom: 8px; }
+#sources a { color: var(--zap); overflow-wrap: anywhere; }
+#sources ul { margin: 6px 0 0; padding-left: 20px; }
+@media (max-width: 480px) {
+  h1 { font-size: 27px; }
+  #emails { font-size: 36px; width: 170px; }
+  .need { font-size: 20px; }
+  .paybox .big { font-size: 34px; }
+  .steps li { grid-template-columns: 72px 1fr; }
+  .card { padding: 18px; }
+}
+@media (prefers-reduced-motion: reduce) { .bar i { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>How much will my cold emails cost?</h1>
+    <p class="lede">Pick how many emails you want to send each day. The page tells you what to buy, who to buy it from, and what it costs.</p>
+  </header>
+
+  <section class="card update" aria-label="Update prices">
+    <button type="button" id="refresh">Get today's prices from the web</button>
+    <div class="txt">
+      <span id="refreshStatus" role="status">Prices were checked on 27 December 2026.</span>
+      <small>One click searches every vendor's price and the dollar to rupee rate. Takes about a minute.</small>
+    </div>
+    <div class="keyrow" id="keyRow" hidden>
+      <label for="apiKey">Your Claude API key</label>
+      <input type="password" id="apiKey" autocomplete="off" spellcheck="false" placeholder="sk-ant-...">
+      <small>Needed only on this website. It is saved in this browser only and sent only to Anthropic. Each click uses a little of your API credit.</small>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2><span class="num">1</span>How many emails a day?</h2>
+    <div class="ask">
+      <input type="number" id="emails" min="10" max="5000" step="10" value="1000" inputmode="numeric" aria-label="Emails per day">
+      <span class="unit">emails every day</span>
+    </div>
+    <input type="range" id="emailsRange" min="10" max="2000" step="10" value="1000" aria-label="Drag to change emails per day">
+    <div class="chips" id="chips" aria-label="Quick picks">
+      <button type="button" data-v="50">50</button>
+      <button type="button" data-v="100">100</button>
+      <button type="button" data-v="250">250</button>
+      <button type="button" data-v="500">500</button>
+      <button type="button" data-v="1000">1,000</button>
+      <button type="button" data-v="2000">2,000</button>
+    </div>
+    <div class="money-row">
+      <span>Show prices in</span>
+      <span class="seg">
+        <input type="radio" name="cur" id="curUsd" checked><label for="curUsd">$ Dollars</label>
+        <input type="radio" name="cur" id="curInr"><label for="curInr">₹ Rupees</label>
+      </span>
+      <span class="rate"><label for="rate">$1 =</label> <input type="number" id="rate" min="50" max="150" step="0.01" value="90" inputmode="decimal"> rupees</span>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2><span class="num">2</span>What you need</h2>
+    <p class="need" id="need"></p>
+    <p class="explain"><b>A mailbox</b> is a normal email account, like john@getxyz.com. One mailbox can safely send about 17 cold emails a day. Send more and Gmail treats it as spam. That is why you need many.</p>
+    <p class="explain"><b>A domain</b> is a website name, like getxyz.com. Each domain holds 3 mailboxes. If one domain gets blocked, you lose only those 3.</p>
+    <p class="explain" id="sellerNote"></p>
+    <div class="wall" id="wall" aria-hidden="true"></div>
+    <div class="legend" id="legend"></div>
+  </section>
+
+  <section class="card">
+    <h2><span class="num">3</span>What you pay</h2>
+    <div class="pay">
+      <div class="paybox month">
+        <span class="when">Every month</span>
+        <span class="big" id="mBig"></span>
+        <span class="other" id="mOther"></span>
+        <div class="bar" id="bar" aria-hidden="true"></div>
+        <ul class="items" id="mItems"></ul>
+      </div>
+      <div class="paybox">
+        <span class="when">Only once, on day 1</span>
+        <span class="big" id="oBig"></span>
+        <span class="other" id="oOther"></span>
+        <ul class="items" id="oItems"></ul>
+      </div>
+    </div>
+    <p class="explain"><b>Adding it up.</b> The three boxes below only add the two numbers above together. Nothing new is charged.</p>
+    <div class="sum">
+      <div><span class="k">Total for the first year</span><br><span class="v" id="sYear"></span><br><span class="s" id="sYearS"></span></div>
+      <div><span class="k">Average per month in year 1</span><br><span class="v" id="sAvg"></span><br><span class="s" id="sAvgS"></span></div>
+      <div><span class="k">Cost to send one email</span><br><span class="v" id="sEmail"></span><br><span class="s" id="sEmailS"></span></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2><span class="num">4</span>How long until you reach full speed</h2>
+    <p class="explain">A new mailbox cannot send 17 emails on its first day. It must start small and grow for 28 days. This is called <b>warm-up</b>.</p>
+    <ol class="steps" id="steps"></ol>
+  </section>
+
+  <section class="card">
+    <h3>Good to know</h3>
+    <ul class="notes">
+      <li>If Google or Microsoft bans a mailbox, the seller does not give the money back. You buy a new one.</li>
+      <li>The rupee prices for Microsoft and Hostinger need an Indian billing address. Microsoft's price here includes 18% GST.</li>
+      <li>Address checking assumes each person gets 3 emails: one first email and two follow-ups.</li>
+      <li>Zapmail's price goes up after month 13.</li>
+      <li>Always check the price on the seller's own website before you pay.</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h3>The prices this page uses</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Price</th><th class="n">Value</th><th>Status</th></tr></thead>
+        <tbody id="priceRows"></tbody>
+      </table>
+    </div>
+    <div id="sources"></div>
+  </section>
+</main>
+
+<script>
+/*CALC-START*/
+var DEFAULTS = {
+  zap0: 3.90, zap1: 3.30, zap2: 2.99,
+  inb0: 3.50, inb1: 3.25, inb2: 3.00, inb3: 2.80,
+  msInr: 170,
+  domain: 11.81,
+  vpsInr: 499,
+  check: 4
+};
+var PRICES = JSON.parse(JSON.stringify(DEFAULTS));
+var FIXED = { perBoxPerDay: 17, boxesPerDomain: 3, vpsMonths: 24, gst: 0.18, emailsPerPerson: 3 };
+function zapmailPrice(n) { return n >= 100 ? PRICES.zap2 : n >= 30 ? PRICES.zap1 : PRICES.zap0; }
+function inboxlogyPrice(n) { return n >= 500 ? PRICES.inb3 : n >= 100 ? PRICES.inb2 : n >= 50 ? PRICES.inb1 : PRICES.inb0; }
+function calc(emails, rate) {
+  var P = PRICES, F = FIXED;
+  var boxes = Math.ceil(emails / F.perBoxPerDay);
+  var domains = Math.ceil(boxes / F.boxesPerDomain);
+  var zap = 0, inb = 0, ms = 0;
+  if (boxes < 10) {
+    inb = boxes;
+  } else if (boxes < 30) {
+    zap = Math.max(10, Math.ceil(boxes / 2));
+    inb = boxes - zap;
+  } else {
+    zap = Math.ceil(boxes / 3);
+    inb = Math.ceil((boxes - zap) / 2);
+    ms = boxes - zap - inb;
+  }
+  var msEach = P.msInr * (1 + F.gst) / rate;
+  var newPeople = Math.round(emails * 30 / F.emailsPerPerson);
+  var zapUsd = zap * zapmailPrice(zap);
+  var inbUsd = inb * inboxlogyPrice(inb);
+  var msUsd = ms * msEach;
+  var checkUsd = newPeople / 1000 * P.check;
+  var monthUsd = zapUsd + inbUsd + msUsd + checkUsd;
+  var domainsUsd = domains * P.domain;
+  var vpsUsd = P.vpsInr * F.vpsMonths / rate;
+  var onceUsd = domainsUsd + vpsUsd;
+  var yearUsd = onceUsd + 12 * monthUsd;
+  var sellers = (zap ? 1 : 0) + (inb ? 1 : 0) + (ms ? 1 : 0);
+  return {
+    boxes: boxes, domains: domains, zap: zap, inb: inb, ms: ms,
+    zapEach: zapmailPrice(zap), inbEach: inboxlogyPrice(inb), msEach: msEach,
+    zapUsd: zapUsd, inbUsd: inbUsd, msUsd: msUsd, checkUsd: checkUsd, newPeople: newPeople,
+    monthUsd: monthUsd, domainsUsd: domainsUsd, vpsUsd: vpsUsd, onceUsd: onceUsd,
+    yearUsd: yearUsd, avgUsd: yearUsd / 12, perEmailUsd: yearUsd / (emails * 365),
+    sellers: sellers, days: 28 + 14 * (sellers - 1)
+  };
+}
+/* Accept a web price only if it is a number within 0.4x to 2.5x of the built-in one. */
+function acceptPrice(key, value) {
+  var v = Number(value);
+  if (value === null || value === undefined || !isFinite(v) || v <= 0) return false;
+  var d = DEFAULTS[key];
+  return v >= d * 0.4 && v <= d * 2.5;
+}
+/*CALC-END*/
+
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var usd0 = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
+  var usd2 = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  var inr0 = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
+  var inr2 = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  var num = new Intl.NumberFormat('en-US');
+  var STORE = 'coldEmailCalc.prices.v1';
+
+  var ITEMS = [
+    { k: 'usdInr', label: 'Rupees for 1 US dollar', cur: 'inr' },
+    { k: 'zap0', label: 'Zapmail Google mailbox, under 30 mailboxes, per month', cur: 'usd' },
+    { k: 'zap1', label: 'Zapmail Google mailbox, 30 to 99, per month', cur: 'usd' },
+    { k: 'zap2', label: 'Zapmail Google mailbox, 100 or more, per month', cur: 'usd' },
+    { k: 'inb0', label: 'Inboxlogy Google mailbox, 1 to 49, per month', cur: 'usd' },
+    { k: 'inb1', label: 'Inboxlogy Google mailbox, 50 to 99, per month', cur: 'usd' },
+    { k: 'inb2', label: 'Inboxlogy Google mailbox, 100 to 499, per month', cur: 'usd' },
+    { k: 'inb3', label: 'Inboxlogy Google mailbox, 500 or more, per month', cur: 'usd' },
+    { k: 'msInr', label: 'Microsoft 365 Business Basic in India, per mailbox per month, before GST', cur: 'inr' },
+    { k: 'domain', label: 'Porkbun .com domain, per year', cur: 'usd' },
+    { k: 'vpsInr', label: 'Hostinger n8n VPS in India, per month on the 24-month plan', cur: 'inr' },
+    { k: 'check', label: 'MillionVerifier address checking, per 1,000 addresses', cur: 'usd' }
+  ];
+  var status = {};
+  var sources = [];
+  var updatedAt = null;
+  var offers = '';
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+  function clamp(v, lo, hi, fallback) {
+    v = parseFloat(v);
+    if (!isFinite(v)) return fallback;
+    return Math.min(hi, Math.max(lo, v));
+  }
+  function getRate() { return clamp($('rate').value, 50, 150, 90); }
+  function inRupees() { return $('curInr').checked; }
+  function money(usd) { return inRupees() ? inr0.format(usd * getRate()) : usd0.format(usd); }
+  function moneyOther(usd) { return inRupees() ? usd0.format(usd) : inr0.format(usd * getRate()); }
+  function each(usd) { return inRupees() ? inr0.format(usd * getRate()) : usd2.format(usd); }
+
+  function item(color, title, amount, why) {
+    var li = el('li');
+    var key = el('span', 'key');
+    key.style.background = color;
+    li.appendChild(key);
+    li.appendChild(el('span', 't', title));
+    li.appendChild(el('span', 'a', amount));
+    li.appendChild(el('span', 'w', why));
+    return li;
+  }
+
+  function renderPrices() {
+    var body = $('priceRows');
+    body.textContent = '';
+    ITEMS.forEach(function (it) {
+      var val = it.k === 'usdInr' ? getRate() : PRICES[it.k];
+      var tr = el('tr');
+      tr.appendChild(el('td', '', it.label));
+      tr.appendChild(el('td', 'n', it.cur === 'inr' ? inr2.format(val) : usd2.format(val)));
+      var td = el('td');
+      var s = status[it.k];
+      td.appendChild(el('span', 'pill' + (s === 'new' ? ' new' : s === 'miss' ? ' miss' : ''),
+        s === 'new' ? 'Updated from the web'
+          : s === 'same' ? 'Checked, no change'
+          : s === 'miss' ? 'Not found, old price kept'
+          : 'Checked 27 Dec 2026'));
+      tr.appendChild(td);
+      body.appendChild(tr);
+    });
+    var box = $('sources');
+    box.textContent = '';
+    if (offers) box.appendChild(el('p', 'offer', 'Offer running now: ' + offers + ' The prices above already use it.'));
+    var good = sources.filter(function (s) { return s && typeof s.url === 'string' && /^https:\/\//.test(s.url); }).slice(0, 20);
+    if (good.length) {
+      box.appendChild(el('p', '', 'Pages the web search read:'));
+      var ul = el('ul');
+      good.forEach(function (s) {
+        var li = el('li');
+        var a = el('a', '', (typeof s.title === 'string' && s.title) ? s.title : s.url);
+        a.href = s.url;
+        a.rel = 'noopener noreferrer';
+        li.appendChild(a);
+        ul.appendChild(li);
+      });
+      box.appendChild(ul);
+    }
+  }
+
+  function render() {
+    var emails = Math.round(clamp($('emails').value, 10, 5000, 1000));
+    var rate = getRate();
+    var r = calc(emails, rate);
+    var css = getComputedStyle(document.documentElement);
+    var C = { zap: 'var(--zap)', inb: 'var(--inb)', ms: 'var(--ms)', chk: 'var(--chk)', plain: 'var(--muted)' };
+
+    /* step 2 */
+    var need = $('need');
+    need.textContent = '';
+    need.appendChild(document.createTextNode('To send '));
+    need.appendChild(el('em', '', num.format(emails)));
+    need.appendChild(document.createTextNode(' emails a day you need '));
+    need.appendChild(el('em', '', num.format(r.boxes) + (r.boxes === 1 ? ' mailbox' : ' mailboxes')));
+    need.appendChild(document.createTextNode(' on '));
+    need.appendChild(el('em', '', num.format(r.domains) + (r.domains === 1 ? ' domain' : ' domains')));
+    need.appendChild(document.createTextNode('.'));
+
+    var wall = $('wall');
+    wall.textContent = '';
+    var kinds = [];
+    var i;
+    for (i = 0; i < r.zap; i++) kinds.push('zap');
+    for (i = 0; i < r.inb; i++) kinds.push('inb');
+    for (i = 0; i < r.ms; i++) kinds.push('ms');
+    for (i = 0; i < kinds.length; i += 3) {
+      var d = el('span', 'dom');
+      kinds.slice(i, i + 3).forEach(function (k) { d.appendChild(el('span', 'dot ' + k)); });
+      wall.appendChild(d);
+    }
+    var legend = $('legend');
+    legend.textContent = '';
+    function leg(color, text) {
+      var s = el('span');
+      var k = el('span', 'key');
+      k.style.background = color;
+      s.appendChild(k);
+      s.appendChild(document.createTextNode(text));
+      legend.appendChild(s);
+    }
+    var b = el('span');
+    b.appendChild(el('span', 'box'));
+    b.appendChild(document.createTextNode('one box = one domain'));
+    legend.appendChild(b);
+    if (r.zap) leg(C.zap, r.zap + ' from Zapmail');
+    if (r.inb) leg(C.inb, r.inb + ' from Inboxlogy');
+    if (r.ms) leg(C.ms, r.ms + ' from Microsoft');
+
+    $('sellerNote').textContent = r.sellers === 1
+      ? 'You need only ' + r.boxes + (r.boxes === 1 ? ' mailbox' : ' mailboxes') + ', so one seller (Inboxlogy) is enough. Zapmail sells 10 or more at a time. More sellers appear when you send more.'
+      : r.sellers === 2
+      ? 'Two sellers, so a problem at one cannot stop everything. Microsoft is added from 30 mailboxes.'
+      : 'Three sellers, so a problem at one cannot stop everything.';
+
+    /* step 3: monthly */
+    $('mBig').textContent = money(r.monthUsd);
+    $('mOther').textContent = 'That is ' + moneyOther(r.monthUsd) + ' a month';
+    var bar = $('bar');
+    bar.textContent = '';
+    [[r.zapUsd, C.zap], [r.inbUsd, C.inb], [r.msUsd, C.ms], [r.checkUsd, C.chk]].forEach(function (p) {
+      if (!p[0]) return;
+      var seg = el('i');
+      seg.style.width = (p[0] / r.monthUsd * 100) + '%';
+      seg.style.background = p[1];
+      bar.appendChild(seg);
+    });
+    var m = $('mItems');
+    m.textContent = '';
+    if (r.zap) m.appendChild(item(C.zap, r.zap + ' Google mailboxes from Zapmail', money(r.zapUsd),
+      'Email accounts that send your emails. ' + each(r.zapEach) + ' each a month.'));
+    if (r.inb) m.appendChild(item(C.inb, r.inb + ' Google mailboxes from Inboxlogy', money(r.inbUsd),
+      (r.zap ? 'A second seller, so one problem cannot stop everything. ' : 'Email accounts that send your emails. ') + each(r.inbEach) + ' each a month.'));
+    if (r.ms) m.appendChild(item(C.ms, r.ms + ' Microsoft mailboxes, bought direct', money(r.msUsd),
+      'For people who use Outlook. Indian price with GST, ' + each(r.msEach) + ' each a month.'));
+    m.appendChild(item(C.chk, 'Address checking by MillionVerifier', money(r.checkUsd),
+      'Checks that ' + num.format(r.newPeople) + ' new addresses a month are real, so emails do not bounce.'));
+
+    /* step 3: once */
+    $('oBig').textContent = money(r.onceUsd);
+    $('oOther').textContent = 'That is ' + moneyOther(r.onceUsd);
+    var o = $('oItems');
+    o.textContent = '';
+    o.appendChild(item(C.plain, r.domains + (r.domains === 1 ? ' domain' : ' domains') + ' from Porkbun', money(r.domainsUsd),
+      'Website names for your mailboxes. Paid for one year, then again each year.'));
+    o.appendChild(item(C.plain, 'n8n computer from Hostinger', money(r.vpsUsd),
+      'The always-on computer that runs n8n and sends the emails. Paid for 2 years at once.'));
+
+    $('sYear').textContent = money(r.yearUsd);
+    $('sYearS').textContent = money(r.onceUsd) + ' once + 12 × ' + money(r.monthUsd) + ' monthly';
+    $('sAvg').textContent = money(r.avgUsd);
+    $('sAvgS').textContent = money(r.yearUsd) + ' ÷ 12 months';
+    $('sEmail').textContent = inRupees() ? inr2.format(r.perEmailUsd * rate) : (r.perEmailUsd * 100).toFixed(1) + ' cents';
+    $('sEmailS').textContent = money(r.yearUsd) + ' ÷ ' + num.format(emails * 365) + ' emails in a year';
+
+    /* step 4 */
+    var steps = $('steps');
+    steps.textContent = '';
+    function step(day, text, last) {
+      var li = el('li', last ? 'last' : '');
+      li.appendChild(el('span', 'd', day));
+      var t = el('span');
+      if (last) t.appendChild(el('b', '', text)); else t.textContent = text;
+      li.appendChild(t);
+      steps.appendChild(li);
+    }
+    var first = r.zap ? r.zap + ' Zapmail mailboxes' : r.inb + ' Inboxlogy mailboxes';
+    step('Day 1', 'Buy the domains, the n8n computer and the first ' + first + '. Warm-up starts.');
+    if (r.zap && r.inb) step('Day 15', 'Buy ' + r.inb + ' mailboxes from Inboxlogy. They start their own warm-up.');
+    if (r.ms) step('Day 29', 'Buy ' + r.ms + ' Microsoft mailboxes. They start their own warm-up.');
+    step('Each mailbox', 'Week 1: 5 emails a day. Week 2: 10. Week 3: 15. After day 28: 17 a day.');
+    step('Day ' + r.days, 'Full speed: about ' + num.format(emails) + ' emails a day.', true);
+
+    Array.prototype.forEach.call(document.querySelectorAll('#chips button'), function (bn) {
+      bn.setAttribute('aria-pressed', String(Number(bn.dataset.v) === emails));
+    });
+    renderPrices();
+  }
+
+  /* ---- Saved prices (this browser only) ---- */
+  function save() {
+    try {
+      localStorage.setItem(STORE, JSON.stringify({ prices: PRICES, rate: getRate(), status: status, sources: sources, at: updatedAt, offers: offers }));
+    } catch (e) { /* storage may be unavailable */ }
+  }
+  function load() {
+    try {
+      var s = JSON.parse(localStorage.getItem(STORE) || 'null');
+      if (!s || !s.prices) return;
+      Object.keys(DEFAULTS).forEach(function (k) {
+        if (acceptPrice(k, s.prices[k])) PRICES[k] = Number(s.prices[k]);
+      });
+      if (isFinite(s.rate) && s.rate >= 60 && s.rate <= 130) $('rate').value = s.rate;
+      status = s.status || {};
+      sources = Array.isArray(s.sources) ? s.sources : [];
+      updatedAt = s.at || null;
+      offers = typeof s.offers === 'string' ? s.offers.slice(0, 240) : '';
+      if (updatedAt) $('refreshStatus').textContent = 'Prices were updated from the web on ' + new Date(updatedAt).toLocaleString() + '.';
+    } catch (e) { /* ignore bad saved data */ }
+  }
+
+  /* ---- Update prices from the web ---- */
+  var PROMPT = [
+    'Search the web for the CURRENT prices below, as shown today on each vendor\'s own pricing page, and the current exchange rate.',
+    'Reply with ONLY one JSON object, no other text. Use a plain number for each value, or null if you could not find it on a reliable page. Do not guess.',
+    '{',
+    '  "usdInr": Indian rupees for 1 US dollar today,',
+    '  "zap0": Zapmail (zapmail.ai) price in USD per Google Workspace mailbox per month, monthly billing, when buying fewer than 30 mailboxes; if a sale or offer is running today, give the price a new buyer actually pays today,',
+    '  "zap1": the same for 30 to 99 mailboxes,',
+    '  "zap2": the same for 100 or more mailboxes,',
+    '  "inb0": Inboxlogy (inboxlogy.com) price in USD per Google Workspace mailbox per month for 1 to 49 mailboxes; if an offer is running today, give the price a new buyer actually pays today,',
+    '  "inb1": the same for 50 to 99 mailboxes,',
+    '  "inb2": the same for 100 to 499 mailboxes,',
+    '  "inb3": the same for 500 or more mailboxes,',
+    '  "msInr": Microsoft 365 Business Basic price in India in INR per user per month on annual commitment, excluding GST,',
+    '  "domain": Porkbun (porkbun.com) .com domain registration price in USD per year,',
+    '  "vpsInr": Hostinger India n8n VPS hosting lowest plan price in INR per month on the 24-month term, excluding GST,',
+    '  "check": MillionVerifier price in USD per 1,000 email verifications at the 10,000 credit pack,',
+    '  "offers": one short plain sentence (under 200 characters) naming any sale or offer running today at Zapmail or Inboxlogy and when the price goes back up, or "" if there is none',
+    '}'
+  ].join('\n');
+
+  var IN_CLAUDE = !!(window.claude && window.claude.use);
+  var KEYSTORE = 'coldEmailCalc.key';
+  if (!IN_CLAUDE) {
+    $('keyRow').hidden = false;
+    try { $('apiKey').value = localStorage.getItem(KEYSTORE) || ''; } catch (e) { /* none saved */ }
+    $('apiKey').addEventListener('change', function () {
+      if (!$('apiKey').value.trim()) { try { localStorage.removeItem(KEYSTORE); } catch (e) { /* ignore */ } }
+    });
+  }
+
+  /* Outside Claude: ask the Claude API directly with the visitor's own key (raw HTTP, one static file, no build). */
+  async function askWithKey(key) {
+    var messages = [{ role: 'user', content: PROMPT }];
+    var text = '', found = [];
+    for (var turn = 0; turn < 6; turn++) {
+      var r = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-api-key': key,
+          'anthropic-version': '2023-06-01',
+          'anthropic-dangerous-direct-browser-access': 'true'
+        },
+        body: JSON.stringify({
+          model: 'claude-opus-5-6',
+          max_tokens: 16000,
+          output_config: { effort: 'medium' },
+          tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: 12 }],
+          messages: messages
+        })
+      });
+      var body = await r.json().catch(function () { return {}; });
+      if (!r.ok) {
+        var msg = (body && body.error && body.error.message) || '';
+        var err = new Error(msg || ('HTTP ' + r.status));
+        err.code = r.status === 401 || r.status === 403 ? 'bad_key' : r.status === 429 ? 'rate_limited' : /credit/i.test(msg) ? 'no_credit' : 'failed';
+        throw err;
+      }
+      if (body.stop_reason === 'refusal') { var e2 = new Error('refused'); e2.code = 'refused'; throw e2; }
+      var blocks = Array.isArray(body.content) ? body.content : [];
+      blocks.forEach(function (b) {
+        if (b.type === 'text' && typeof b.text === 'string') text += b.text;
+        if (b.type === 'web_search_tool_result' && Array.isArray(b.content)) {
+          b.content.forEach(function (it) { if (it && typeof it.url === 'string') found.push({ url: it.url, title: it.title }); });
+        }
+      });
+      if (body.stop_reason !== 'pause_turn') break;
+      messages.push({ role: 'assistant', content: blocks });
+    }
+    return { text: text, sources: found };
+  }
+
+  function setStatus(t) { $('refreshStatus').textContent = t; }
+
+  async function refresh() {
+    var btn = $('refresh');
+    if (btn.disabled) return;
+    btn.disabled = true;
+    btn.textContent = 'Searching the web…';
+    setStatus('Looking up every vendor. This takes about a minute.');
+    try {
+      var res;
+      if (IN_CLAUDE) {
+        var sample = await window.claude.use('sample');
+        var lim = sample ? await sample.limits() : null;
+        if (!lim || !lim.webSearch) {
+          setStatus('Web search is not available for this account here, so the prices were not changed.');
+          return;
+        }
+        res = await sample(PROMPT, { webSearch: true, cache: false });
+      } else {
+        var key = $('apiKey').value.trim();
+        if (!key) { setStatus('Paste your Claude API key in the box below, then click again.'); $('apiKey').focus(); return; }
+        try { localStorage.setItem(KEYSTORE, key); } catch (e) { /* not saved */ }
+        res = await askWithKey(key);
+      }
+      var mt = (res && res.text || '').match(/\{[\s\S]*\}/);
+      if (!mt) { setStatus('The search did not return prices. Nothing was changed. Click again.'); return; }
+      var data;
+      try { data = JSON.parse(mt[0]); } catch (e) { setStatus('The search answer could not be read. Nothing was changed. Click again.'); return; }
+
+      var changed = 0, missed = 0;
+      Object.keys(DEFAULTS).forEach(function (k) {
+        if (acceptPrice(k, data[k])) {
+          var v = Math.round(Number(data[k]) * 100) / 100;
+          status[k] = v === PRICES[k] ? 'same' : 'new';
+          if (status[k] === 'new') changed++;
+          PRICES[k] = v;
+        } else {
+          status[k] = 'miss';
+          missed++;
+        }
+      });
+      var rt = Number(data.usdInr);
+      if (data.usdInr !== null && isFinite(rt) && rt >= 60 && rt <= 130) {
+        rt = Math.round(rt * 100) / 100;
+        status.usdInr = rt === getRate() ? 'same' : 'new';
+        if (status.usdInr === 'new') changed++;
+        $('rate').value = rt;
+      } else {
+        status.usdInr = 'miss';
+        missed++;
+      }
+      sources = Array.isArray(res.sources) ? res.sources.filter(function (s) { return s && typeof s.url === 'string'; }) : [];
+      offers = typeof data.offers === 'string' ? data.offers.slice(0, 240) : '';
+      updatedAt = Date.now();
+      save();
+      render();
+      setStatus('Updated on ' + new Date(updatedAt).toLocaleString() + '. ' + changed + (changed === 1 ? ' price' : ' prices') + ' changed' +
+        (missed ? ', ' + missed + ' not found (old price kept).' : '.'));
+    } catch (e) {
+      var code = e && e.code;
+      setStatus(code === 'bad_key' ? 'That API key was not accepted. Check it and try again.'
+        : code === 'no_credit' ? 'Your API account has no credit left. Add credit in the Claude Console, then try again.'
+        : code === 'refused' ? 'The search was declined. Nothing was changed. Click again.'
+        : code === 'not_granted' ? 'You did not allow the search, so the prices were not changed.'
+        : code === 'rate_limited' ? 'Your Claude usage limit was reached. Try again later.'
+        : 'The search failed, so the prices were not changed. Try again in a minute.');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Get today\'s prices from the web';
+    }
+  }
+
+  $('refresh').addEventListener('click', refresh);
+  $('emails').addEventListener('input', function () {
+    $('emailsRange').value = clamp($('emails').value, 10, 2000, 1000);
+    render();
+  });
+  $('emailsRange').addEventListener('input', function () {
+    $('emails').value = $('emailsRange').value;
+    render();
+  });
+  $('rate').addEventListener('input', render);
+  $('curUsd').addEventListener('change', render);
+  $('curInr').addEventListener('change', render);
+  $('chips').addEventListener('click', function (e) {
+    var bn = e.target.closest('button');
+    if (!bn) return;
+    $('emails').value = bn.dataset.v;
+    $('emailsRange').value = bn.dataset.v;
+    $('emails').dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  load();
+  render();
+})();
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
