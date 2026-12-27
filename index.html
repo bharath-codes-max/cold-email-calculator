@@ -234,13 +234,18 @@ input:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid 
 .sum .v { font-family: var(--font-display); font-weight: 700; font-size: 22px; font-variant-numeric: tabular-nums; }
 .sum .s { font-size: 13.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
 
+[hidden] { display: none !important; }
 .year { list-style: none; margin: 0; padding: 0; }
-.year li { display: grid; grid-template-columns: 1fr auto; gap: 0 12px; padding: 9px 0; border-top: 1px solid var(--line); }
+.year li { display: grid; grid-template-columns: 1fr 96px; gap: 0 12px; padding: 10px 0; border-top: 1px solid var(--line); align-items: center; }
+.year li.head { border-top: 0; padding-bottom: 4px; font-size: 13px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
 .year .n { font-weight: 600; }
-.year .h { grid-column: 1; color: var(--muted); font-size: 14.5px; font-variant-numeric: tabular-nums; }
-.year .a { grid-column: 2; grid-row: 1 / 3; align-self: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+.year .h { grid-column: 1; color: var(--muted); font-size: 14.5px; }
+.year .a { grid-row: 1 / 3; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.year .a.m { grid-column: 2; } .year .a.y { grid-column: 3; }
+.year li.head .a { grid-row: 1; font-weight: 700; }
+.year .a.dim { color: var(--muted); font-weight: 500; }
 .year .total { border-top: 2px solid var(--ink); }
-.year .total .n, .year .total .a { font-family: var(--font-display); font-size: 20px; }
+.year .total .n, .year .total .a { font-family: var(--font-display); font-size: 19px; }
 .year .total .a { color: var(--accent); }
 /* step 4 */
 .steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0; }
@@ -349,11 +354,8 @@ td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space:
         <ul class="items" id="mItems"></ul>
       </div>
     </div>
-    <p class="explain" id="dayOne"></p>
-    <h3>One year, line by line</h3>
-    <p class="explain">Every line is the seller's own price. Nothing extra is charged.</p>
-    <ul class="year" id="yearRows"></ul>
-    <p class="explain" id="yearAvg"></p>
+    <ul class="year" id="yearRows" hidden></ul>
+    <p class="explain" id="yearAvg" hidden></p>
     <p class="explain" id="yearEmail"></p>
   </section>
 
@@ -366,11 +368,12 @@ td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space:
   <section class="card">
     <h3>Good to know</h3>
     <ul class="notes">
+      <li id="dayOne"></li>
       <li>If Google or Microsoft bans a mailbox, the seller does not give the money back. You buy a new one.</li>
       <li>The rupee prices for Microsoft and Hostinger need an Indian billing address. Microsoft's price here includes 18% GST.</li>
       <li>Address checking assumes each person gets 3 emails: one first email and two follow-ups.</li>
       <li>Zapmail's price goes up after month 13.</li>
-      <li>Hostinger does not sell the n8n computer month by month. Its price is ₹499 a month, but you pay 24 months together on day 1. After 2 years it renews at ₹799 a month.</li>
+      <li>After 2 years the n8n computer renews at ₹799 a month.</li>
       <li>Always check the price on the seller's own website before you pay.</li>
     </ul>
   </section>
@@ -646,25 +649,29 @@ function acceptPrice(key, value) {
     /* one plain line about day 1 */
     var d1 = $('dayOne');
     d1.textContent = '';
-    d1.appendChild(el('b', '', 'On day 1 you pay ' + money(r.onceUsd) + '. '));
-    d1.appendChild(document.createTextNode('Hostinger takes 2 years of the n8n computer together (' + money(r.vpsUsd) + '), plus the ' + (r.domains === 1 ? 'domain' : 'domains') + ' (' + money(r.domainsUsd) + ') and the first month (' + money(r.monthUsd) + '). This is not extra. It is the same cost as above, paid early.'));
+    d1.appendChild(el('b', '', 'Hostinger takes 2 years of the n8n computer together on day 1: ' + money(r.vpsUsd) + '. '));
+    d1.appendChild(document.createTextNode('That is the same ' + each(r.vpsMonthUsd) + ' a month, paid early. It is not extra.'));
 
     var yr = $('yearRows');
     yr.textContent = '';
-    function yrow(name, how, usd, total) {
+    function yrow(name, how, monthUsd, total) {
       var li = el('li', total ? 'total' : '');
       li.appendChild(el('span', 'n', name));
-      li.appendChild(el('span', 'h', how));
-      li.appendChild(el('span', 'a', money(usd)));
+      if (how) li.appendChild(el('span', 'h', how));
+      li.appendChild(el('span', 'a m', money(monthUsd * k)));
       yr.appendChild(li);
     }
-    yrow(r.domains + (r.domains === 1 ? ' domain' : ' domains') + ' (Porkbun)', each(PRICES.domain) + ' each a year', r.domainsUsd);
-    yrow('n8n computer (Hostinger)', each(r.vpsMonthUsd) + ' a month × 12 months', r.vpsMonthUsd * 12);
-    if (r.zap) yrow(r.zap + ' mailboxes (Zapmail)', money(r.zapUsd) + ' a month × 12 months', r.zapUsd * 12);
-    if (r.inb) yrow(r.inb + ' mailboxes (Inboxlogy)', money(r.inbUsd) + ' a month × 12 months', r.inbUsd * 12);
-    if (r.ms) yrow(r.ms + ' mailboxes (Microsoft)', money(r.msUsd) + ' a month × 12 months', r.msUsd * 12);
-    yrow('Address checking (MillionVerifier)', money(r.checkUsd) + ' a month × 12 months', r.checkUsd * 12);
-    yrow('Total for one year', 'all lines added', r.yearUsd, true);
+    var hd = el('li', 'head');
+    hd.appendChild(el('span', 'n', 'What you buy'));
+    hd.appendChild(el('span', 'a m', yearly ? 'A year' : 'A month'));
+    yr.appendChild(hd);
+    if (r.zap) yrow(r.zap + ' Google mailboxes from Zapmail', 'Email accounts that send your emails. ' + each(r.zapEach) + ' each a month.', r.zapUsd);
+    if (r.inb) yrow(r.inb + ' Google mailboxes from Inboxlogy', 'Email accounts that send your emails. ' + each(r.inbEach) + ' each a month.', r.inbUsd);
+    if (r.ms) yrow(r.ms + ' Microsoft mailboxes', 'For people who use Outlook. ' + each(r.msEach) + ' each a month with GST.', r.msUsd);
+    yrow('Address checking by MillionVerifier', 'Checks that ' + num.format(r.newPeople) + ' new addresses a month are real.', r.checkUsd);
+    yrow(r.domains + (r.domains === 1 ? ' domain' : ' domains') + ' from Porkbun', 'Website names for your mailboxes. ' + each(PRICES.domain) + ' each a year.', r.domainsUsd / 12);
+    yrow('n8n computer from Hostinger', 'Always-on computer that sends the emails. ' + each(r.vpsMonthUsd) + ' a month.', r.vpsMonthUsd);
+    yrow('Total', '', r.yearUsd / 12, true);
     var avg = $('yearAvg');
     avg.textContent = '';
     avg.appendChild(el('b', '', 'Per month: '));
