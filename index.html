@@ -348,13 +348,8 @@ td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space:
         <div class="bar" id="bar" aria-hidden="true"></div>
         <ul class="items" id="mItems"></ul>
       </div>
-      <div class="paybox">
-        <span class="when">What you pay on day 1</span>
-        <span class="big" id="oBig"></span>
-        <span class="other" id="oOther"></span>
-        <ul class="items" id="oItems"></ul>
-      </div>
     </div>
+    <p class="explain" id="dayOne"></p>
     <h3>One year, line by line</h3>
     <p class="explain">Every line is the seller's own price. Nothing extra is charged.</p>
     <ul class="year" id="yearRows"></ul>
@@ -648,17 +643,11 @@ function acceptPrice(key, value) {
     m.appendChild(item(C.plain, 'n8n computer from Hostinger', money(vpsPart),
       'The always-on computer that runs n8n and sends the emails. ' + each(r.vpsMonthUsd) + ' a month.'));
 
-    /* step 3: day 1 */
-    $('oBig').textContent = money(r.onceUsd);
-    $('oOther').textContent = 'That is ' + moneyOther(r.onceUsd) + '. Not extra: it is part of the cost on the left, paid early.';
-    var o = $('oItems');
-    o.textContent = '';
-    o.appendChild(item(C.plain, r.domains + (r.domains === 1 ? ' domain' : ' domains') + ' from Porkbun', money(r.domainsUsd),
-      'Paid for one year, then again each year.'));
-    o.appendChild(item(C.plain, 'n8n computer from Hostinger', money(r.vpsUsd),
-      each(r.vpsMonthUsd) + ' a month × 24 months. Hostinger takes 2 years together, then nothing for 2 years.'));
-    o.appendChild(item(C.plain, 'First month of mailboxes and address checking', money(r.monthUsd),
-      'Then the same amount each month.'));
+    /* one plain line about day 1 */
+    var d1 = $('dayOne');
+    d1.textContent = '';
+    d1.appendChild(el('b', '', 'On day 1 you pay ' + money(r.onceUsd) + '. '));
+    d1.appendChild(document.createTextNode('Hostinger takes 2 years of the n8n computer together (' + money(r.vpsUsd) + '), plus the ' + (r.domains === 1 ? 'domain' : 'domains') + ' (' + money(r.domainsUsd) + ') and the first month (' + money(r.monthUsd) + '). This is not extra. It is the same cost as above, paid early.'));
 
     var yr = $('yearRows');
     yr.textContent = '';
