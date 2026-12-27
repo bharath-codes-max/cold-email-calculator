@@ -192,6 +192,13 @@ input[type="range"] { width: 100%; accent-color: var(--accent); height: 28px; }
 }
 input:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
+.topbar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; padding: 10px 14px; background: var(--panel); border: 1.5px solid var(--ink); border-radius: 14px; }
+.topbar .lbl { font-weight: 700; }
+.topbar .tot { font-family: var(--font-display); font-weight: 800; font-size: 22px; font-variant-numeric: tabular-nums; }
+.pin { font: inherit; font-variant-numeric: tabular-nums; color: var(--ink); background: var(--soft); border: 1.5px solid var(--line); border-radius: 8px; padding: 5px 8px; width: 104px; text-align: right; }
+.linkbtn { font: inherit; background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline; cursor: pointer; }
+.pill.edit { color: var(--accent); border-color: var(--accent); }
+
 /* step 2 */
 .need { font-family: var(--font-display); font-weight: 700; font-size: 24px; line-height: 1.3; text-wrap: balance; }
 .need em { font-style: normal; color: var(--accent); font-variant-numeric: tabular-nums; }
@@ -274,6 +281,15 @@ td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space:
     <p class="lede">Pick how many emails you want to send each day. The page tells you what to buy, who to buy it from, and what it costs.</p>
   </header>
 
+  <div class="topbar" aria-label="Show cost per month or per year">
+    <span class="lbl">Show cost</span>
+    <span class="seg">
+      <input type="radio" name="per" id="perMonth" checked><label for="perMonth">Per month</label>
+      <input type="radio" name="per" id="perYear"><label for="perYear">Per year</label>
+    </span>
+    <span class="tot" id="topTotal" role="status"></span>
+  </div>
+
   <section class="card update" aria-label="Update prices">
     <button type="button" id="refresh">Get today's prices from the web</button>
     <div class="txt">
@@ -326,21 +342,21 @@ td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space:
     <h2><span class="num">3</span>What you pay</h2>
     <div class="pay">
       <div class="paybox month">
-        <span class="when">Every month</span>
+        <span class="when" id="mWhen">Every month</span>
         <span class="big" id="mBig"></span>
         <span class="other" id="mOther"></span>
         <div class="bar" id="bar" aria-hidden="true"></div>
         <ul class="items" id="mItems"></ul>
       </div>
       <div class="paybox">
-        <span class="when">Only once, on day 1</span>
+        <span class="when">What you pay on day 1</span>
         <span class="big" id="oBig"></span>
         <span class="other" id="oOther"></span>
         <ul class="items" id="oItems"></ul>
       </div>
     </div>
-    <h3>Your first year, line by line</h3>
-    <p class="explain">This only adds up the two boxes above. Nothing extra is charged.</p>
+    <h3>One year, line by line</h3>
+    <p class="explain">Every line is the seller's own price. Nothing extra is charged.</p>
     <ul class="year" id="yearRows"></ul>
     <p class="explain" id="yearAvg"></p>
     <p class="explain" id="yearEmail"></p>
@@ -359,12 +375,14 @@ td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space:
       <li>The rupee prices for Microsoft and Hostinger need an Indian billing address. Microsoft's price here includes 18% GST.</li>
       <li>Address checking assumes each person gets 3 emails: one first email and two follow-ups.</li>
       <li>Zapmail's price goes up after month 13.</li>
+      <li>Hostinger does not sell the n8n computer month by month. Its price is ₹499 a month, but you pay 24 months together on day 1. After 2 years it renews at ₹799 a month.</li>
       <li>Always check the price on the seller's own website before you pay.</li>
     </ul>
   </section>
 
   <section class="card">
     <h3>The prices this page uses</h3>
+    <p class="explain">These are the sellers' real prices. If a seller shows you a different price, type it in the box and the whole page changes. <button type="button" class="linkbtn" id="resetPrices">Put the real prices back</button></p>
     <div class="table-wrap">
       <table>
         <thead><tr><th>Price</th><th class="n">Value</th><th>Status</th></tr></thead>
@@ -412,15 +430,16 @@ function calc(emails, rate) {
   var checkUsd = newPeople / 1000 * P.check;
   var monthUsd = zapUsd + inbUsd + msUsd + checkUsd;
   var domainsUsd = domains * P.domain;
-  var vpsUsd = P.vpsInr * F.vpsMonths / rate;
-  var onceUsd = domainsUsd + vpsUsd;
-  var yearUsd = onceUsd + 12 * monthUsd;
+  var vpsMonthUsd = P.vpsInr / rate;
+  var vpsUsd = vpsMonthUsd * F.vpsMonths;          /* Hostinger takes 24 months upfront */
+  var onceUsd = domainsUsd + vpsUsd + monthUsd;    /* day 1: domains + computer + first month */
+  var yearUsd = domainsUsd + 12 * vpsMonthUsd + 12 * monthUsd;
   var sellers = (zap ? 1 : 0) + (inb ? 1 : 0) + (ms ? 1 : 0);
   return {
     boxes: boxes, domains: domains, zap: zap, inb: inb, ms: ms,
     zapEach: zapmailPrice(zap), inbEach: inboxlogyPrice(inb), msEach: msEach,
     zapUsd: zapUsd, inbUsd: inbUsd, msUsd: msUsd, checkUsd: checkUsd, newPeople: newPeople,
-    monthUsd: monthUsd, domainsUsd: domainsUsd, vpsUsd: vpsUsd, onceUsd: onceUsd,
+    monthUsd: monthUsd, domainsUsd: domainsUsd, vpsUsd: vpsUsd, vpsMonthUsd: vpsMonthUsd, onceUsd: onceUsd,
     yearUsd: yearUsd, avgUsd: yearUsd / 12, perEmailUsd: yearUsd / (emails * 365),
     sellers: sellers, days: 28 + 14 * (sellers - 1)
   };
@@ -497,11 +516,26 @@ function acceptPrice(key, value) {
       var val = it.k === 'usdInr' ? getRate() : PRICES[it.k];
       var tr = el('tr');
       tr.appendChild(el('td', '', it.label));
-      tr.appendChild(el('td', 'n', it.cur === 'inr' ? inr2.format(val) : usd2.format(val)));
+      var cell = el('td', 'n');
+      cell.appendChild(document.createTextNode(it.cur === 'inr' ? '₹ ' : '$ '));
+      var inp = el('input', 'pin');
+      inp.type = 'number'; inp.min = '0'; inp.step = '0.01'; inp.inputMode = 'decimal';
+      inp.value = String(Math.round(val * 100) / 100);
+      inp.setAttribute('aria-label', it.label);
+      inp.addEventListener('change', function () {
+        var v = parseFloat(inp.value);
+        if (!isFinite(v) || v <= 0) { render(); return; }
+        if (it.k === 'usdInr') $('rate').value = clamp(v, 50, 150, 90); else PRICES[it.k] = v;
+        status[it.k] = 'edit';
+        save(); render();
+      });
+      cell.appendChild(inp);
+      tr.appendChild(cell);
       var td = el('td');
       var s = status[it.k];
-      td.appendChild(el('span', 'pill' + (s === 'new' ? ' new' : s === 'miss' ? ' miss' : ''),
+      td.appendChild(el('span', 'pill' + (s === 'new' ? ' new' : s === 'miss' ? ' miss' : s === 'edit' ? ' edit' : ''),
         s === 'new' ? 'Updated from the web'
+          : s === 'edit' ? 'You typed this'
           : s === 'same' ? 'Checked, no change'
           : s === 'miss' ? 'Not found, old price kept'
           : 'Checked 27 Dec 2026'));
@@ -581,38 +615,50 @@ function acceptPrice(key, value) {
       ? 'Two sellers, so a problem at one cannot stop everything. Microsoft is added from 30 mailboxes.'
       : 'Three sellers, so a problem at one cannot stop everything.';
 
-    /* step 3: monthly */
-    $('mBig').textContent = money(r.monthUsd);
-    $('mOther').textContent = 'That is ' + moneyOther(r.monthUsd) + ' a month';
+    /* step 3: per month or per year (one switch at the top) */
+    var yearly = $('perYear').checked;
+    var k = yearly ? 12 : 1, per = yearly ? ' a year' : ' a month';
+    var allUsd = r.yearUsd / 12 * k;
+    $('topTotal').textContent = money(allUsd) + per;
+    $('mWhen').textContent = yearly ? 'Every year, everything included' : 'Every month, everything included';
+    $('mBig').textContent = money(allUsd);
+    $('mOther').textContent = 'That is ' + moneyOther(allUsd) + per;
+    var domPart = r.domainsUsd / 12 * k, vpsPart = r.vpsMonthUsd * k;
     var bar = $('bar');
     bar.textContent = '';
-    [[r.zapUsd, C.zap], [r.inbUsd, C.inb], [r.msUsd, C.ms], [r.checkUsd, C.chk]].forEach(function (p) {
+    [[r.zapUsd * k, C.zap], [r.inbUsd * k, C.inb], [r.msUsd * k, C.ms], [r.checkUsd * k, C.chk], [domPart + vpsPart, C.plain]].forEach(function (p) {
       if (!p[0]) return;
       var seg = el('i');
-      seg.style.width = (p[0] / r.monthUsd * 100) + '%';
+      seg.style.width = (p[0] / allUsd * 100) + '%';
       seg.style.background = p[1];
       bar.appendChild(seg);
     });
     var m = $('mItems');
     m.textContent = '';
-    if (r.zap) m.appendChild(item(C.zap, r.zap + ' Google mailboxes from Zapmail', money(r.zapUsd),
+    if (r.zap) m.appendChild(item(C.zap, r.zap + ' Google mailboxes from Zapmail', money(r.zapUsd * k),
       'Email accounts that send your emails. ' + each(r.zapEach) + ' each a month.'));
-    if (r.inb) m.appendChild(item(C.inb, r.inb + ' Google mailboxes from Inboxlogy', money(r.inbUsd),
+    if (r.inb) m.appendChild(item(C.inb, r.inb + ' Google mailboxes from Inboxlogy', money(r.inbUsd * k),
       (r.zap ? 'A second seller, so one problem cannot stop everything. ' : 'Email accounts that send your emails. ') + each(r.inbEach) + ' each a month.'));
-    if (r.ms) m.appendChild(item(C.ms, r.ms + ' Microsoft mailboxes, bought direct', money(r.msUsd),
+    if (r.ms) m.appendChild(item(C.ms, r.ms + ' Microsoft mailboxes, bought direct', money(r.msUsd * k),
       'For people who use Outlook. Indian price with GST, ' + each(r.msEach) + ' each a month.'));
-    m.appendChild(item(C.chk, 'Address checking by MillionVerifier', money(r.checkUsd),
+    m.appendChild(item(C.chk, 'Address checking by MillionVerifier', money(r.checkUsd * k),
       'Checks that ' + num.format(r.newPeople) + ' new addresses a month are real, so emails do not bounce.'));
+    m.appendChild(item(C.plain, r.domains + (r.domains === 1 ? ' domain' : ' domains') + ' from Porkbun', money(domPart),
+      'Website names for your mailboxes. ' + each(PRICES.domain) + ' each a year.'));
+    m.appendChild(item(C.plain, 'n8n computer from Hostinger', money(vpsPart),
+      'The always-on computer that runs n8n and sends the emails. ' + each(r.vpsMonthUsd) + ' a month.'));
 
-    /* step 3: once */
+    /* step 3: day 1 */
     $('oBig').textContent = money(r.onceUsd);
-    $('oOther').textContent = 'That is ' + moneyOther(r.onceUsd);
+    $('oOther').textContent = 'That is ' + moneyOther(r.onceUsd) + '. Not extra: it is part of the cost on the left, paid early.';
     var o = $('oItems');
     o.textContent = '';
     o.appendChild(item(C.plain, r.domains + (r.domains === 1 ? ' domain' : ' domains') + ' from Porkbun', money(r.domainsUsd),
-      'Website names for your mailboxes. Paid for one year, then again each year.'));
+      'Paid for one year, then again each year.'));
     o.appendChild(item(C.plain, 'n8n computer from Hostinger', money(r.vpsUsd),
-      'The always-on computer that runs n8n and sends the emails. Paid for 2 years at once.'));
+      each(r.vpsMonthUsd) + ' a month × 24 months. Hostinger takes 2 years together, then nothing for 2 years.'));
+    o.appendChild(item(C.plain, 'First month of mailboxes and address checking', money(r.monthUsd),
+      'Then the same amount each month.'));
 
     var yr = $('yearRows');
     yr.textContent = '';
@@ -623,13 +669,13 @@ function acceptPrice(key, value) {
       li.appendChild(el('span', 'a', money(usd)));
       yr.appendChild(li);
     }
-    yrow(r.domains + (r.domains === 1 ? ' domain' : ' domains') + ' (Porkbun)', 'paid once', r.domainsUsd);
-    yrow('n8n computer (Hostinger)', 'paid once, covers 2 years', r.vpsUsd);
+    yrow(r.domains + (r.domains === 1 ? ' domain' : ' domains') + ' (Porkbun)', each(PRICES.domain) + ' each a year', r.domainsUsd);
+    yrow('n8n computer (Hostinger)', each(r.vpsMonthUsd) + ' a month × 12 months', r.vpsMonthUsd * 12);
     if (r.zap) yrow(r.zap + ' mailboxes (Zapmail)', money(r.zapUsd) + ' a month × 12 months', r.zapUsd * 12);
     if (r.inb) yrow(r.inb + ' mailboxes (Inboxlogy)', money(r.inbUsd) + ' a month × 12 months', r.inbUsd * 12);
     if (r.ms) yrow(r.ms + ' mailboxes (Microsoft)', money(r.msUsd) + ' a month × 12 months', r.msUsd * 12);
     yrow('Address checking (MillionVerifier)', money(r.checkUsd) + ' a month × 12 months', r.checkUsd * 12);
-    yrow('Total for the first year', 'all lines added', r.yearUsd, true);
+    yrow('Total for one year', 'all lines added', r.yearUsd, true);
     var avg = $('yearAvg');
     avg.textContent = '';
     avg.appendChild(el('b', '', 'Per month: '));
@@ -675,7 +721,8 @@ function acceptPrice(key, value) {
       var s = JSON.parse(localStorage.getItem(STORE) || 'null');
       if (!s || !s.prices) return;
       Object.keys(DEFAULTS).forEach(function (k) {
-        if (acceptPrice(k, s.prices[k])) PRICES[k] = Number(s.prices[k]);
+        var sv = Number(s.prices[k]);
+        if (acceptPrice(k, sv) || (s.status && s.status[k] === 'edit' && isFinite(sv) && sv > 0)) PRICES[k] = sv;
       });
       if (isFinite(s.rate) && s.rate >= 60 && s.rate <= 130) $('rate').value = s.rate;
       status = s.status || {};
@@ -841,6 +888,12 @@ function acceptPrice(key, value) {
     render();
   });
   $('rate').addEventListener('input', render);
+  $('perMonth').addEventListener('change', render);
+  $('perYear').addEventListener('change', render);
+  $('resetPrices').addEventListener('click', function () {
+    Object.keys(DEFAULTS).forEach(function (k) { PRICES[k] = DEFAULTS[k]; });
+    status = {}; save(); render();
+  });
   $('curUsd').addEventListener('change', render);
   $('curInr').addEventListener('change', render);
   $('chips').addEventListener('click', function (e) {
