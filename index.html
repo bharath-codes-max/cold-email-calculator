@@ -227,6 +227,14 @@ input:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid 
 .sum .v { font-family: var(--font-display); font-weight: 700; font-size: 22px; font-variant-numeric: tabular-nums; }
 .sum .s { font-size: 13.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
 
+.year { list-style: none; margin: 0; padding: 0; }
+.year li { display: grid; grid-template-columns: 1fr auto; gap: 0 12px; padding: 9px 0; border-top: 1px solid var(--line); }
+.year .n { font-weight: 600; }
+.year .h { grid-column: 1; color: var(--muted); font-size: 14.5px; font-variant-numeric: tabular-nums; }
+.year .a { grid-column: 2; grid-row: 1 / 3; align-self: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+.year .total { border-top: 2px solid var(--ink); }
+.year .total .n, .year .total .a { font-family: var(--font-display); font-size: 20px; }
+.year .total .a { color: var(--accent); }
 /* step 4 */
 .steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0; }
 .steps li { display: grid; grid-template-columns: 92px 1fr; gap: 14px; padding: 10px 0; border-top: 1px solid var(--line); }
@@ -331,12 +339,11 @@ td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space:
         <ul class="items" id="oItems"></ul>
       </div>
     </div>
-    <p class="explain"><b>Adding it up.</b> The three boxes below only add the two numbers above together. Nothing new is charged.</p>
-    <div class="sum">
-      <div><span class="k">Total for the first year</span><br><span class="v" id="sYear"></span><br><span class="s" id="sYearS"></span></div>
-      <div><span class="k">Average per month in year 1</span><br><span class="v" id="sAvg"></span><br><span class="s" id="sAvgS"></span></div>
-      <div><span class="k">Cost to send one email</span><br><span class="v" id="sEmail"></span><br><span class="s" id="sEmailS"></span></div>
-    </div>
+    <h3>Your first year, line by line</h3>
+    <p class="explain">This only adds up the two boxes above. Nothing extra is charged.</p>
+    <ul class="year" id="yearRows"></ul>
+    <p class="explain" id="yearAvg"></p>
+    <p class="explain" id="yearEmail"></p>
   </section>
 
   <section class="card">
@@ -607,12 +614,31 @@ function acceptPrice(key, value) {
     o.appendChild(item(C.plain, 'n8n computer from Hostinger', money(r.vpsUsd),
       'The always-on computer that runs n8n and sends the emails. Paid for 2 years at once.'));
 
-    $('sYear').textContent = money(r.yearUsd);
-    $('sYearS').textContent = money(r.onceUsd) + ' once + 12 × ' + money(r.monthUsd) + ' monthly';
-    $('sAvg').textContent = money(r.avgUsd);
-    $('sAvgS').textContent = money(r.yearUsd) + ' ÷ 12 months';
-    $('sEmail').textContent = inRupees() ? inr2.format(r.perEmailUsd * rate) : (r.perEmailUsd * 100).toFixed(1) + ' cents';
-    $('sEmailS').textContent = money(r.yearUsd) + ' ÷ ' + num.format(emails * 365) + ' emails in a year';
+    var yr = $('yearRows');
+    yr.textContent = '';
+    function yrow(name, how, usd, total) {
+      var li = el('li', total ? 'total' : '');
+      li.appendChild(el('span', 'n', name));
+      li.appendChild(el('span', 'h', how));
+      li.appendChild(el('span', 'a', money(usd)));
+      yr.appendChild(li);
+    }
+    yrow(r.domains + (r.domains === 1 ? ' domain' : ' domains') + ' (Porkbun)', 'paid once', r.domainsUsd);
+    yrow('n8n computer (Hostinger)', 'paid once, covers 2 years', r.vpsUsd);
+    if (r.zap) yrow(r.zap + ' mailboxes (Zapmail)', money(r.zapUsd) + ' a month × 12 months', r.zapUsd * 12);
+    if (r.inb) yrow(r.inb + ' mailboxes (Inboxlogy)', money(r.inbUsd) + ' a month × 12 months', r.inbUsd * 12);
+    if (r.ms) yrow(r.ms + ' mailboxes (Microsoft)', money(r.msUsd) + ' a month × 12 months', r.msUsd * 12);
+    yrow('Address checking (MillionVerifier)', money(r.checkUsd) + ' a month × 12 months', r.checkUsd * 12);
+    yrow('Total for the first year', 'all lines added', r.yearUsd, true);
+    var avg = $('yearAvg');
+    avg.textContent = '';
+    avg.appendChild(el('b', '', 'Per month: '));
+    avg.appendChild(document.createTextNode('If you spread ' + money(r.yearUsd) + ' over 12 months, it is ' + money(r.avgUsd) + ' a month (' + moneyOther(r.avgUsd) + ').'));
+    var pe = $('yearEmail');
+    var one = inRupees() ? inr2.format(r.perEmailUsd * rate) : (r.perEmailUsd * 100).toFixed(1) + ' cents';
+    pe.textContent = '';
+    pe.appendChild(el('b', '', 'Per email: '));
+    pe.appendChild(document.createTextNode(num.format(emails) + ' emails a day × 365 days = ' + num.format(emails * 365) + ' emails in a year. ' + money(r.yearUsd) + ' ÷ ' + num.format(emails * 365) + ' = ' + one + ' for each email.'));
 
     /* step 4 */
     var steps = $('steps');
